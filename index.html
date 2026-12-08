@@ -274,6 +274,42 @@ main{padding:16px 18px 80px;max-width:1500px;margin:0 auto}
 .dprin li{margin:.35em 0}
 .dmark{width:120px;height:120px;color:var(--cream);margin:4px auto 8px}
 .dmark img{width:100%;height:100%;display:block}
+/* Plot: Clay's description of the world as it stands now (structure/plot.json). The statements are Claude's
+   distillation, so they are red like every other not-Clay text; Clay's own words under them are in ink. */
+.plotdoc{max-width:860px;margin:0 auto;background:var(--card);color:var(--ink);border-radius:4px;padding:26px 38px 34px;
+  box-shadow:0 1px 6px rgba(0,0,0,.5);border-left:5px solid #b3261e}
+.plotdoc h2{font-family:'Cormorant Garamond',Georgia,serif;font-weight:600;font-size:1.45rem;margin:26px 0 2px;color:var(--ink);letter-spacing:.02em}
+.plotdoc h2 .cnt{font-family:'Courier New',monospace;font-size:.62rem;color:#8a7a58;margin-left:10px;font-weight:normal}
+.plotdoc .blurb{font-style:italic;color:#6b5d42;font-size:.85rem;margin:0 0 10px}
+.plotdoc .intro{font-size:.98rem;line-height:1.6;color:#b3261e;margin:8px 0 4px}
+.plotdoc .ptop{font-family:'Courier New',monospace;font-size:.72rem;color:#6b5d42;line-height:1.6;border-bottom:1px solid #d8cdb2;padding-bottom:10px}
+.plotdoc .ptop a{color:#1E8449}
+.pst{margin:2px 0;border-radius:3px}
+.pst .st{display:flex;gap:8px;align-items:baseline;padding:4px 8px;cursor:pointer;color:#b3261e;line-height:1.55;font-size:.95rem}
+.pst .st:hover{background:#f6e3de}
+.pst .st .dot{color:#d9a79f;font-size:.7rem;flex:none}
+.pst .st .tx{flex:1}
+.pst .st .badge{flex:none}
+.pst.cut .st .tx{text-decoration:line-through;text-decoration-color:rgba(179,38,30,.45);color:#9a6a62}
+.pst.old .st .tx{color:#9a6a62}
+.pst .more{display:none;margin:2px 8px 10px 26px;padding:8px 12px;background:#fbf6ea;border:1px solid #e6dcc2;border-radius:3px;font-size:.84rem}
+.pst.open .more{display:block}
+.pst .quote{color:var(--ink);margin:6px 0 10px;line-height:1.55}
+.pst .quote .n{font-family:'Courier New',monospace;font-size:.66rem;color:#8a7a58;margin-right:6px}
+.pst .quote .asked{display:block;color:#8a7a58;font-size:.74rem;font-style:italic;margin-bottom:2px}
+.pst .hist{font-size:.78rem;color:#8a6d5a;margin:4px 0}
+.pst .why{font-family:'Courier New',monospace;font-size:.72rem;color:#4d4433;margin:6px 0}
+.pst .route{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0;padding-top:8px;border-top:1px dashed #d9a79f}
+.pst .route button,.plotbox button{background:none;border:1px solid #b9a87f;color:#6b5d42;padding:3px 12px;font-size:.72rem;cursor:pointer;
+  border-radius:3px;font-family:'Courier New',monospace}
+.pst .route button.cut,.plotbox button.cut{border-color:#b5523f;color:#8f3a2a}
+.plotbox{margin:14px 0 6px;padding:10px 12px;background:#efe6cf;border-radius:4px}
+.plotbox textarea{width:100%;min-height:58px;font-family:Georgia,serif;font-size:.9rem;padding:6px 8px;border:1px solid #c9b993;border-radius:3px;background:#fffdf6;color:var(--ink)}
+.plotbox .row{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center}
+.plotbox .hint{font-size:.72rem;color:#6b5d42;flex:1}
+.plotnotes{margin:8px 0 0;font-family:'Courier New',monospace;font-size:.72rem;color:#4d4433;line-height:1.55}
+.plotnotes div{margin:4px 0}
+.plotbar{max-width:860px;margin:0 auto 10px}
 </style>
 </head>
 <body>
@@ -289,6 +325,7 @@ main{padding:16px 18px 80px;max-width:1500px;margin:0 auto}
   <nav>
     <button data-v="shelf" class="on">Shelf</button>
     <button data-v="storylines">Storylines</button>
+    <button data-v="plot">Plot</button>
     <button data-v="characters">Characters</button>
     <button data-v="drafts">Drafts</button>
     <button data-v="timeline">Timeline</button>
@@ -1436,6 +1473,133 @@ function bindTalk(card,e){
   }));
 }
 
+/* ---------- Plot tab: Clay's own account of the world as it stands now ----------
+   Data: structure/plot.json (statements, written by Claude from Clay's turns in his ChatGPT interview, each
+   pointing at the turns it rests on), structure/plot_source.json (the chat, as read), structure/plot_review.json
+   (what Clay does here: cut a statement, restore it, leave Claude a note, or use the box at the top). Built by
+   scripts/import_plot.py; Clay's notes reach the hub Inbox as cap-plot-… lines (hub/intake.py plot-notes). ---------- */
+const PLOT_PATH='structure/plot_review.json';
+let PLR=null, plotFilter='now'; const plotOpen=new Set();
+function initPlot(){
+  const built=(DATA.plot&&DATA.plot.review)||{entries:{},notes:[]};
+  PLR=JSON.parse(JSON.stringify(built)); PLR.entries=PLR.entries||{}; PLR.notes=PLR.notes||[];
+  const b=lsGet('library-canon-plot-saved',null); // a save made minutes ago shows until the build carries it
+  if(b&&b.updated&&(!PLR.updated||PLR.updated<b.updated)) PLR=b; else lsSet('library-canon-plot-saved',null);
+}
+function plotDoc(){ return (DATA.plot&&DATA.plot.doc)||{sections:[],statements:[]}; }
+// a cut made on the site shows at once; Claude makes it official in plot.json at the next pass
+function plotStatus(s){ const r=PLR.entries[s.id]||{};
+  if(r.cut&&!(r.restored_at&&r.restored_at>r.cut.at)) return 'cut';
+  if(s.status==='cut'&&r.restored_at&&r.restored_at>((s.cut||{}).at||'')) return 'current';
+  return s.status; }
+function plotTabCount(){ const b=document.querySelector('nav button[data-v="plot"]'); if(!b) return;
+  b.style.display=DATA&&DATA.plot?'':'none'; }
+async function savePlot(message,mutate){
+  let cur=null; try{ cur=await readRepoFile(PLOT_PATH); }catch(e){ if(!/^GitHub 404/.test(e.message)) throw e; }
+  const doc=cur?JSON.parse(cur.text):{entries:{},notes:[]}; doc.entries=doc.entries||{}; doc.notes=doc.notes||[];
+  mutate(doc); doc.updated=new Date().toISOString();
+  const payload={message,content:b64(encTxt(JSON.stringify(doc,null,1)+'\n'))}; if(cur) payload.sha=cur.sha;
+  await gh(`/repos/${REPO}/contents/${PLOT_PATH}`,{method:'PUT',body:JSON.stringify(payload)});
+  PLR=doc; lsSet('library-canon-plot-saved',doc); // the repo copy is the truth, receipts included
+}
+function plotTurn(ref){ const src=(DATA.plot&&DATA.plot.source)||{}; const i=ref.lastIndexOf(':');
+  const chat=src[ref.slice(0,i)], n=+ref.slice(i+1); return chat&&chat.turns?{chat,n,t:chat.turns[n]}:null; }
+function plotQuotes(s){
+  return (s.sources||[]).map(ref=>{
+    if(ref.startsWith('site:')){ const id=ref.slice(5), x=PLR.notes.find(z=>z.id===id), r=PLR.entries[id];
+      const txt=x?x.text:(r&&r.note)||'(a note you left on this tab)';
+      return `<div class="quote"><span class="n">your note on this tab</span>${esc(txt)}</div>`; }
+    const q=plotTurn(ref); if(!q||!q.t) return `<div class="quote"><span class="n">${esc(ref)}</span>(turn not in this build)</div>`;
+    const asked=q.t.asked?`<span class="asked">ChatGPT had asked: “…${esc(q.t.asked)}”</span>`:'';
+    return `<div class="quote">${asked}<span class="n">you, turn ${q.n}</span>${esc(q.t.text).replace(/\n/g,'<br>')}</div>`; }).join('');
+}
+function plotStHTML(s){
+  const st=plotStatus(s), r=PLR.entries[s.id]||{};
+  let badges='';
+  if(s.open) badges+='<span class="badge ed" title="You left this undecided">open question</span>';
+  if(st==='cut'&&r.cut) badges+='<span class="badge sc">you cut this here</span>';
+  if(r.note&&!(r.receipts||{})[r.note_at]) badges+='<span class="badge wait">note waiting for Claude</span>';
+  if(st==='superseded') badges+='<span class="badge sc">replaced</span>';
+  let more=plotQuotes(s);
+  (s.history||[]).slice().reverse().forEach(h=>{ more+=`<div class="hist">earlier (until ${esc((h.until||'').slice(0,10))}): ${esc(h.text)}${h.why?' · '+esc(h.why):''}</div>`; });
+  if(st==='cut'){ const why=r.cut?r.cut.why:(s.cut||{}).why; more+=`<div class="why">cut${r.cut?' by you on this tab, '+esc(r.cut.at.slice(0,10)):''}: ${esc(why||'no reason given')}</div>`; }
+  if(st==='superseded'&&s.replaced_by){ const by=plotDoc().statements.find(x=>x.id===s.replaced_by);
+    more+=`<div class="why">replaced by: ${by?esc(by.text):esc(s.replaced_by)}${s.why?' · '+esc(s.why):''}</div>`; }
+  if(r.note) more+=`<div class="why">your note (${esc((r.note_at||'').slice(0,10))}): ${esc(r.note)}<br>${(r.receipts||{})[r.note_at]?'<b>Processed</b> → '+esc(r.receipts[r.note_at]):'<b>Waiting for Claude</b>'}</div>`;
+  if(r.cut&&(r.receipts||{})[r.cut.at]) more+=`<div class="why">Claude: ${esc(r.receipts[r.cut.at])}</div>`;
+  if(TOKEN){
+    more+='<div class="route">';
+    if(st!=='cut') more+='<button class="cut" data-act="cut" title="It does not belong in the world. It moves to “Cut from the world” at once, with your reason.">✂ cut from the world</button>';
+    else more+='<button data-act="restore" title="Put it back in the world">↺ restore</button>';
+    more+=`<button data-act="note" title="Correct it, sharpen it, or tell Claude what it gets wrong. Claude answers here.">✎ ${r.note&&!(r.receipts||{})[r.note_at]?'change the note':'correct this / note for Claude'}</button>`;
+    more+='</div>';
+  } else more+=`<div class="why">${(PW||PLAIN)?'To cut or correct, turn editing on (⚙ in the header).':'Cutting and notes work on the live site, with editing on.'}</div>`;
+  return `<div class="pst${st==='cut'?' cut':''}${st==='superseded'?' old':''}${plotOpen.has(s.id)?' open':''}" data-pst="${attr(s.id)}">
+    <div class="st"><span class="dot">●</span><span class="tx">${emph(esc(s.text))}</span>${badges}</div><div class="more">${more}</div></div>`;
+}
+function renderPlot(){
+  const m=document.getElementById('main'), doc=plotDoc(), src=(DATA.plot&&DATA.plot.source)||{};
+  const q=query.trim().length>1?query.trim().toLowerCase():'';
+  const all=doc.statements.map(s=>({s,st:plotStatus(s)}));
+  const cnt={now:all.filter(x=>x.st==='current').length, open:all.filter(x=>x.st==='current'&&x.s.open).length,
+    cut:all.filter(x=>x.st==='cut').length, old:all.filter(x=>x.st==='superseded').length};
+  const chats=Object.values(src);
+  let html='<div class="plotbar talkbar">'+[['now','the world now'],['open','open questions'],['cut','cut'],['old','replaced']].map(([k,l])=>
+    `<span class="chip${plotFilter===k?' on':''}" data-f="${k}">${l} · ${cnt[k]}</span>`).join('')+'</div>';
+  html+='<div class="plotdoc">';
+  html+=`<div class="ptop"><span class="badge cl" title="Written by Claude, not by Clay">CLAUDE</span> Your own account of the world as it stands now, distilled from what <b>you</b> said in the ChatGPT interview.
+    The red lines are Claude’s wording; open one to see your words underneath, in black. Newer answers replace older ones; nothing is deleted, cuts go to the bottom with why.<br>`+
+    chats.map(c=>{ const u=typeof c.url==='string'&&/^https:\/\/chatgpt\.com\/(c|share)\/[\w-]+$/.test(c.url)?c.url:''; return `${u?`<a href="${attr(u)}" target="_blank" rel="noopener">${esc(c.title||'the chat')} ↗</a>`:esc(c.title||'the chat')}: read through turn ${c.processed} of ${c.total}, last read ${esc((c.pulled||'').slice(0,10))}`; }).join('<br>')+
+    `${doc.updated?' · doc updated '+esc(doc.updated.slice(0,10)):''}</div>`;
+  if(doc.intro && plotFilter==='now' && !q) html+=`<p class="intro">${emph(esc(doc.intro))}</p>`;
+  if(TOKEN){
+    html+=`<div class="plotbox"><textarea id="plot-say" placeholder="Something to cut from the world, or something Claude should know or fix (a character, a storyline, an event, a whole idea)…"></textarea>
+      <div class="row"><span class="hint">Claude reads this at the next session and works out everything it touches.</span>
+      <button class="cut" id="plot-cutbtn">✂ cut this from the world</button><button id="plot-notebtn">✎ note for Claude</button></div>`;
+    const pend=PLR.notes.slice().reverse().slice(0,12);
+    if(pend.length) html+='<div class="plotnotes">'+pend.map(x=>`<div>${x.kind==='cut'?'✂':'✎'} ${esc(x.at.slice(0,10))} · ${esc(x.text)} → ${x.receipt?'<b>'+esc(x.receipt)+'</b>':'<i>waiting for Claude</i>'}</div>`).join('')+'</div>';
+    html+='</div>';
+  }
+  const want=x=>plotFilter==='now'?x.st==='current':plotFilter==='open'?(x.st==='current'&&x.s.open):plotFilter==='cut'?x.st==='cut':x.st==='superseded';
+  const rows=all.filter(want).filter(x=>!q||x.s.text.toLowerCase().includes(q)||(x.s.sources||[]).some(r=>{ const t=plotTurn(r); return t&&t.t&&t.t.text.toLowerCase().includes(q); }));
+  let shown=0;
+  doc.sections.forEach(sec=>{
+    const items=rows.filter(x=>plotFilter==='cut'||plotFilter==='old'?true:x.s.section===sec.id);
+    const mine=plotFilter==='cut'||plotFilter==='old'?items.filter(x=>x.s.section===sec.id):items;
+    if(!mine.length) return;
+    shown+=mine.length;
+    html+=`<h2>${esc(sec.title)}<span class="cnt">${mine.length}</span></h2>${sec.blurb&&plotFilter==='now'?`<div class="blurb">${esc(sec.blurb)}</div>`:''}`;
+    mine.forEach(x=>{ html+=plotStHTML(x.s); });
+  });
+  if(plotFilter==='now'&&!q&&cnt.cut) html+=`<h2>Cut from the world<span class="cnt">${cnt.cut}</span></h2><div class="blurb">What you decided does not belong after all. Click “cut” above to read them.</div>`;
+  if(!shown) html+=`<div class="blurb" style="margin-top:18px">${q?'Nothing here matches “'+esc(query)+'”.':!doc.statements.length?'Nothing yet: the first pass over the chat has not been made.':'Nothing in this list.'}</div>`;
+  html+='</div>';
+  m.innerHTML=html;
+  m.querySelectorAll('.plotbar .chip').forEach(c=>c.addEventListener('click',()=>{ plotFilter=c.dataset.f; renderPlot(); }));
+  m.querySelectorAll('.pst').forEach(el=>{ const id=el.dataset.pst, s=doc.statements.find(x=>x.id===id);
+    el.querySelector('.st').addEventListener('click',()=>{ el.classList.toggle('open'); if(el.classList.contains('open')) plotOpen.add(id); else plotOpen.delete(id); });
+    el.querySelectorAll('.route button').forEach(btn=>btn.addEventListener('click',()=>plotAct(btn,s))); });
+  const say=document.getElementById('plot-say');
+  if(say){ const send=(kind,btn)=>{ const text=say.value.trim(); if(!text){ say.focus(); return; }
+      busy(btn,async()=>{ const at=new Date().toISOString(), id='pn-'+at.replace(/\D/g,'').slice(0,14);
+        await savePlot('site: plot '+(kind==='cut'?'cut':'note')+' ('+id+')',d=>d.notes.push({id,kind,text,at}));
+        toast(kind==='cut'?'Cut noted. Claude works out what it touches at the next session and answers here.':'Note saved. Claude answers here at the next session.'); renderPlot(); }); };
+    document.getElementById('plot-cutbtn').addEventListener('click',e=>send('cut',e.target));
+    document.getElementById('plot-notebtn').addEventListener('click',e=>send('note',e.target)); }
+}
+function plotAct(btn,s){
+  const act=btn.dataset.act, r=PLR.entries[s.id]||{}, at=new Date().toISOString();
+  let patch=null, msg='';
+  if(act==='cut'){ const why=prompt('Cut from the world. Why? (optional, but it helps Claude tidy what this touches)','');
+    if(why===null) return; patch={cut:{why:why.trim(),at}}; msg='Cut. It is under “cut” now; Claude tidies what it touches at the next session.'; }
+  else if(act==='restore'){ patch={restored_at:at}; msg='Restored.'; }
+  else if(act==='note'){ const note=(prompt('What is wrong with this, or what should Claude change?',r.note&&!(r.receipts||{})[r.note_at]?r.note:'')||'').trim();
+    if(!note) return; patch={note,note_at:at}; msg='Note saved. Claude answers here at the next session.'; }
+  if(!patch) return;
+  busy(btn,async()=>{ await savePlot('site: plot statement '+act+' ('+s.id+')',d=>{ d.entries[s.id]={...(d.entries[s.id]||{}),...patch}; });
+    toast(msg); plotOpen.add(s.id); renderPlot(); });
+}
+
 /* ---------- Design tab: each book as a physical object, versioned, with Clay's requests to Claude ----------
    Data: structure/design.json (scripts/design.py). A record per book (books.json id) plus "library" for the
    shared system. Clay writes a request here (one commit); Claude answers with a new numbered version of the
@@ -1654,7 +1818,8 @@ function renderSearch(){
 
 function render(){
   if(!DATA) return;
-  talkTabCount(); designTabCount();
+  talkTabCount(); designTabCount(); plotTabCount();
+  if(view==='plot') return renderPlot(); // the search box filters the statements and your words under them
   if(view==='design') return renderDesign(); // the search box does nothing here
   if(view==='talks') return renderTalks(); // the search box filters the entries while this tab is open
   if(query.trim().length>1){
@@ -1764,10 +1929,10 @@ function boot(data){
   if(dirtyForkIds.size) markDirty('forks',true);
   activeFork=localStorage.getItem('library-canon-active-fork');
   if(!getFork(activeFork)) activeFork=null;
-  initTalks(); initDesign();
+  initTalks(); initDesign(); initPlot();
   const h=location.hash.replace('#','');
   if(h&&h.startsWith('design=')){ view='design'; desKey=decodeURIComponent(h.slice(7)); document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.v==='design')); }
-  if(['storylines','characters','drafts','timeline','talks','conversations','design'].includes(h)){ view=h==='conversations'?'talks':h;
+  if(['storylines','plot','characters','drafts','timeline','talks','conversations','design'].includes(h)){ view=h==='conversations'?'talks':h;
     document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.v===view)); }
   if(h&&h.startsWith('char=')){ view='characters'; window._char=decodeURIComponent(h.slice(5));
     document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.v==='characters')); }
